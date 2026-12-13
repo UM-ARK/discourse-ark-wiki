@@ -1,0 +1,13 @@
+plugins:
+  ark_wiki_category_slug:
+    default: "ark-encyclopedia"
+    type: string
+  ark_wiki_index_external_id:
+    default: "harbor-local-seed:encyclopedia-index"
+    type: string
+  ark_wiki_excluded_external_id_prefixes:
+    default: "harbor-local-seed:"
+    type: list
+  ark_wiki_monthly_time_zone:
+    default: "Asia/Macau"
+    type: string

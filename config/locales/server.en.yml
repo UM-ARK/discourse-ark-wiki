@@ -1,0 +1,6 @@
+en:
+  site_settings:
+    ark_wiki_category_slug: "Category slug that holds encyclopedia articles (default ark-encyclopedia)"
+    ark_wiki_index_external_id: "External ID of the encyclopedia index topic"
+    ark_wiki_excluded_external_id_prefixes: "Topic external ID prefixes ignored by contributor stats (separate values with |)"
+    ark_wiki_monthly_time_zone: "Time zone used to group monthly contributions"

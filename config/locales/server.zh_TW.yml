@@ -1,0 +1,6 @@
+zh_TW:
+  site_settings:
+    ark_wiki_category_slug: "百科條目所在的分類 slug（預設 ark-encyclopedia）"
+    ark_wiki_index_external_id: "百科目錄主題的 external_id"
+    ark_wiki_excluded_external_id_prefixes: "不計入貢獻統計的 external_id 前綴，多筆以 | 分隔"
+    ark_wiki_monthly_time_zone: "月結貢獻統計使用的時區"
