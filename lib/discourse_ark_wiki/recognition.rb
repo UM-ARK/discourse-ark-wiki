@@ -88,21 +88,32 @@ module DiscourseArkWiki
       expire_user_summary(user)
     end
 
+    # 回傳這次修訂依貢獻規則記名的使用者，供 Watching 沿用同一份判斷。
     def credit(post, revision)
-      return unless Contributors.body_changed?(revision)
-      grant(:edited, revision.user) if revision.user_id != post.user_id
+      return [] unless Contributors.body_changed?(revision)
+
+      credited = []
+      if revision.user_id != post.user_id
+        grant(:edited, revision.user)
+        credited << revision.user
+      end
       reply = accepted_reply(revision, post)
-      grant(:accepted, reply.user) if reply
+      if reply
+        grant(:accepted, reply.user)
+        credited << reply.user
+      end
       expire_user_summary(revision.user, reply&.user)
+      credited
     end
 
     def record(post, created:)
       return unless Contributors.encyclopedia_first_post?(post) && articles.exists?(id: post.id)
       if created
         grant(:created, post.user)
+        Watching.watch(post, post.user)
       else
         revision = revisions(articles.where(id: post.id)).find_by(number: post.version)
-        credit(post, revision) if revision
+        Watching.watch(post, credit(post, revision)) if revision
         expire_user_summary(post.user, revision&.user)
       end
     end

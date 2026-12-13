@@ -42,3 +42,4 @@ end
 require_relative "discourse_ark_wiki/contributors"
 require_relative "discourse_ark_wiki/meta"
 require_relative "discourse_ark_wiki/review_edits"
+require_relative "discourse_ark_wiki/watching"

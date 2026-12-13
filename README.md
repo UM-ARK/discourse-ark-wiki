@@ -2,7 +2,7 @@
 
 Harbor 百科用的 Discourse **外掛（Plugin）**，可獨立於 `discourse-ark-maps` 及 `ark-wiki-theme` 使用。
 
-外掛讀取公開分類的資料，提供百科首帖的作者統計、正文修訂摘要及協作權限；審核批准時另寫入一個主題自訂欄位作為站務共同署名。外掛不處理文章渲染或版面，呈現交給主題元件。
+外掛讀取公開分類的資料，提供百科首帖的作者統計、正文修訂摘要、貢獻者預設 Watching 及協作權限；審核批准時另寫入一個主題自訂欄位作為站務共同署名。外掛不處理文章渲染或版面，呈現交給主題元件。
 
 ```text
 Documents/GitHub/
@@ -20,9 +20,10 @@ Documents/GitHub/
 - **個人摘要**：`/u/{username}/summary.json` 列出該用戶參與的百科條目。
 - **目錄月結**：目錄首帖提供當月各用戶的條目數。
 - **協作與權限**：百科首帖可用 wiki 模式共筆；非站務不能刪他人的百科主題或回覆。
+- **貢獻者預設 Watching**：建立者、實際正文修改者、審核共同署名與獲採納的建議者首次貢獻後自動 Watching，接收新回覆與首帖正文修訂的原生通知；手動設定與靜音一律保留。
 - **徽章**：外掛載入時建立「百科開拓者」、「百科共筆人」、「百科好建議」。
 
-只計算可見的公開正文修訂與審核共同署名。隱藏（`hidden`）、未列出（`unlisted`）、系統與機器人帳號一律略過；在個人摘要與目錄月結中，關閉個人檔案（`hide_profile`）的用戶不會出現。
+只計算可見的公開正文修訂與審核共同署名。隱藏（`hidden`）、未列出（`unlisted`）、系統與機器人帳號一律略過；在個人摘要與目錄月結中，關閉個人檔案（`hide_profile`）的用戶不會出現。自動 Watching 另略過匿名影子帳號與 staged 帳號（見下文）。
 
 ## 協作權限與審核規範
 
@@ -64,9 +65,54 @@ Discourse 的 `ReviewableQueuedPost` 批准時，會以原投稿人身分建立�
 - 主題自訂欄位 `ark_wiki_review_editors` 只保存按最後修改次序排列的站務帳號 ID。同一人對首版計一次。後續公開正文修訂另計，亦優先用於最後編輯者。審核署名不會自動頒章或加入月榜。
 - 舊條目可用 `DiscourseArkWiki::ReviewEdits.backfill!(topic_id)` 依原生歷史補錄。只處理已批准的百科首帖，沒有證據時不寫入。補錄時只計仍具有站務身分的帳號。
 
+## 貢獻者預設 Watching
+
+外掛把貢獻者設為該話題的原生 **Watching**（`topic_users.notification_level = 3`）。之後的新回覆與 Wiki 首帖正文修訂都走 Discourse 內建的 `:posted`、`:edited` 通知；電郵、桌面通知與未讀計數沿用各用戶自己的通知偏好。外掛不建立自訂通知、不改核心，也不另外維護一份訂閱清單；設定本身不另發通知，只影響之後的原生通知。
+
+只有下列身分會被自動關注，全部是 Harbor 站內帳號，且判斷與現有貢獻規則共用同一段程式（`Recognition.credit`、`ReviewEdits.record_approval`）：
+
+| 身分 | 觸發點 | 對應徽章／紀錄 |
+| --- | --- | --- |
+| 條目建立者 | 公開百科首帖建立 | 百科開拓者 |
+| 實際正文修改者 | 首帖出現可見、正文有變的 `PostRevision`，作者不是建立者 | 百科共筆人 |
+| 審核共同署名 | 新條目在 `/review` 由站務改正文並批准 | `ark_wiki_review_editors` |
+| 獲採納建議者 | 站務修訂原因寫 `採納 #N` | 百科好建議 |
+
+**保留用戶選擇**：
+
+- 任何人手設定過的通知級別（一般、追蹤、靜音）都不覆蓋。辨識方式是 `topic_users.notifications_reason_id = user_changed`，即用戶在話題通知按鈕或偏好設定親手改過。
+- 靜音一律不覆蓋，包括由分類或標籤自動帶入的靜音（`CategoryUser.muted_category_ids`、`TagUser` 的 muted）。
+- 已經 Watching 的話題不重複寫入；同一人多次修訂也只會觸發一次設定。
+
+關注與貢獻寫入在同一個交易內，原生通知的收件規則不變；若關注在首帖建立或採納的同一次改動中生效，該次改動本身也可能對新關注者留下一則原生通知。
+
+**不受影響的情況**：
+
+- 普通回覆：只按 Discourse 原生的回覆通知處理，外掛不因留言關注任何人。
+- 非百科主題、非公開分類的條目（與貢獻統計共用同一個公開條目判斷）、私訊與已刪除話題。
+- 系統帳號、機器人（含 `discobot`）、匿名影子帳號與 staged 帳號。
+
+**升級相依**：`TopicUser.change`、`TopicUser.notification_reasons[:plugin_changed]`、`CategoryUser.muted_category_ids`、`TagUser` 的 muted 級別及 `User#anonymous_shadow?`。升級 Discourse 前要確認這些核心 API 仍存在、簽名與行為不變，並確認 `PostAlerter` 仍會通知 Watching 用戶 `:posted` 與 `:edited`。
+
+### 既有貢獻補登（可選）
+
+外掛載入時**不會**自動補登，也不會在重建容器時改動任何人的通知設定。需要時在容器內的 `/var/www/discourse` 手動執行：
+
+```sh
+# 全部公開百科條目
+bundle exec rake ark_wiki:watch_backfill
+
+# 只補單一話題
+bundle exec rake ark_wiki:watch_backfill[36]
+```
+
+或在 rails console 呼叫 `DiscourseArkWiki::Watching.backfill!(topic_id: 36)`。回傳值為實際新寫入的筆數。正式站屬寫入操作，先用單一 `TOPIC_ID` 核對範圍再全站執行。
+
+補登只使用 Harbor 站內可驗證的關聯：首帖作者、可見公開正文修訂作者、`ark_wiki_review_editors`、`採納 #N` 的回覆作者。**不讀取 `ark_wiki_legacy` 的遷移署名，也不按舊 Wiki 同名推斷帳號**；舊站同名者在取得 Harbor 帳號並實際參與正文前不會被關注。補登沿用同一套保留規則，因此不會改動任何人手設定或靜音。
+
 ## 站點設定
 
-Admin → Settings → Plugins。預設值與 `harbor-local` 的種子資料完全一致，本機測試站無需改動。
+Admin → Settings → Plugins。預設值與 `harbor-local` 的種子資料完全一致，本機測試站無需改動。自動 Watching 沒有額外設定，隨外掛生效。
 
 | 設定 | 預設 | 說明 |
 | --- | --- | --- |

@@ -7,7 +7,9 @@ module DiscourseArkWiki
     module_function
 
     # 與批准共用交易。只保存有改動正文的帳號 ID，不複製待審內容。
-    def record_approval(reviewable)
+    # `watch: true` 時同步把共同署名的站務設為該話題的 Watching；補登署名
+    # 的 ReviewEdits.backfill! 不帶此參數，維持原有補錄範圍。
+    def record_approval(reviewable, watch: false)
       return unless reviewable.is_a?(ReviewableQueuedPost) && reviewable.approved?
       post = reviewable.target
       return unless post.is_a?(Post) && Contributors.encyclopedia_first_post?(post)
@@ -37,6 +39,10 @@ module DiscourseArkWiki
       # 完全還原原稿不計。同一人多次儲存只計一次，按最後修改次序排列。
       raw = reviewable.payload&.dig("raw")
       return if ids.empty? || raw.blank? || raw == baseline
+
+      if watch && Recognition.articles.exists?(id: post.id)
+        Watching.watch(post, *User.where(id: ids))
+      end
 
       topic = post.topic
       data = { "ids" => ids.reverse.uniq.reverse }

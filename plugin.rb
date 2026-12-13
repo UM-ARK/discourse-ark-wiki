@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # name: discourse-ark-wiki
-# about: Expose ARK encyclopedia first-post contributor stats, review co-signatures and public body-revision meta.
-# version: 0.3.0
+# about: Expose ARK encyclopedia first-post contributor stats, watch contributors, review co-signatures and public body-revision meta.
+# version: 0.4.0
 # authors: UM-ARK
 # url: https://github.com/UM-ARK/discourse-ark-wiki
 
@@ -60,7 +60,9 @@ end
 # 待審正文合併到首版，從原生審核歷史取得共同署名。
 after_initialize do
   on(:reviewable_transitioned_to) do |status, reviewable, **_kwargs|
-    DiscourseArkWiki::ReviewEdits.record_approval(reviewable) if status.to_s == "approved"
+    if status.to_s == "approved"
+      DiscourseArkWiki::ReviewEdits.record_approval(reviewable, watch: true)
+    end
   end
 end
 
