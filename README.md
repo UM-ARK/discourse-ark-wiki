@@ -134,6 +134,47 @@ Admin → Settings → Plugins。預設值與 `harbor-local` 的種子資料完�
 
 `legacy` 與 `harbor` 每列為 `name`、`count`、`anonymous`、`avatar_template`；只有 Harbor 帳號有 `username`。匿名列只給合計，不能據此推算人數。`harbor` 同時包含公開正文修訂與審核共同署名；兩者都是站內可見的正文貢獻，但後者沒有對應的 `PostRevision`。`source` 保留原站版本、歷史連結與授權。沒有外掛欄位時，前端應隱藏卡片，勿按名稱推測身份。
 
+## 百科分區 API（管理員）
+
+供條目工具列的分區選擇器使用，沿用官方 Documentation 外掛的側欄資料。只限管理員，且只接受 `ark_wiki_category_slug` 分類內的公開條目；目錄主題（`ark_wiki_index_external_id`）與其他分類一律回 `404`。
+
+| 方法 | 路徑 | 用途 |
+| --- | --- | --- |
+| `GET` | `/ark-wiki/topics/:topic_id/section.json` | 讀取可選分區與目前分區 |
+| `PUT` | `/ark-wiki/topics/:topic_id/section.json` | 移到既有分區或新分區 |
+
+`PUT` 的 JSON 或表單只需提供其中一項：
+
+```json
+{ "section_id": 34 }
+```
+
+```json
+{ "new_section_name": "計算機課程" }
+```
+
+PUT 另回傳公開側欄結構 `doc_category_index`，兩者皆回傳以下欄位；`current_section_id` 在條目未加入任何分區時為 `null`：
+
+```json
+{
+  "sections": [
+    { "id": 34, "name": "計算機課程", "auto_index": false },
+    { "id": 46, "name": "待分類", "auto_index": true }
+  ],
+  "current_section_id": 34
+}
+```
+
+行為與限制：
+
+- 只讀寫這篇條目自己的側欄連結，保留自訂標題、`href`、其他條目連結與隱藏連結；不經 `IndexSaver` 重建整個側欄。
+- 條目原本在自動分組（`auto_index`）時，移到具名分區會一併清除 `auto_indexed`，避免自動分組殘留重複連結。移回自動分組會恢復自動收錄標記。已有多筆連結的條目須用目錄編輯器分別整理，避免遺失自訂捷徑。
+- `new_section_name` 先去除首尾空白，再以不分大小寫比對根分區；同名分區直接重用，不會重複建立。新分區加在根層最尾。
+- 沿用官方上限：每個目錄 50 個分區、每個分區 200 條連結；超限回 `422`，不留下半套變更。
+- 需要 `documentation_enabled`、該分類的 Documentation 類型仍有效，且目錄處於視覺編輯（`index_topic_id = -1`）模式；否則回 `422`。
+- 整段移動在同一個分類資料列鎖與交易內完成，並對死鎖自動重試一次；成功後呼叫官方 `Documentation::Action::PublishSidebarChanges` 清除快取及廣播分類，前端可即時更新側欄與麵包屑。
+- **升級相依**：`Documentation::Index#links_targeting`、`SidebarSection#place_topic!`、`Index#append_root_section!`、`PublishSidebarChanges`、`MAX_SECTIONS`／`MAX_LINKS_PER_SECTION`。升級 Discourse 前需確認簽名與行為仍相容。
+
 ## 正式站安裝
 
 在 `app.yml` 的 `hooks` 加入外掛，再重建容器：

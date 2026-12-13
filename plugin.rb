@@ -10,6 +10,7 @@ module ::DiscourseArkWiki
 end
 
 require_relative "lib/discourse_ark_wiki"
+require_relative "lib/discourse_ark_wiki/engine"
 
 after_initialize do
   register_topic_custom_field_type(DiscourseArkWiki::LEGACY_FIELD, :string)
@@ -88,4 +89,9 @@ after_initialize do
   on(:post_destroyed) do |post, *_|
     notify_index.call(post.topic) if post.is_first_post? && post.user_deleted?
   end
+end
+
+after_initialize do
+  require_relative "app/controllers/discourse_ark_wiki/sections_controller"
+  Discourse::Application.routes.append { mount DiscourseArkWiki::Engine, at: "/ark-wiki" }
 end
