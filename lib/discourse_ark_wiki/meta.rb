@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "time"
+
 module DiscourseArkWiki
   module Meta
     module_function
@@ -30,6 +32,13 @@ module DiscourseArkWiki
       articles = topics.select { |topic| encyclopedia_topic?(topic) && topic.first_post }
       return if articles.empty?
 
+      Topic.preload_custom_fields(
+        articles,
+        [
+          DiscourseArkWiki::SOURCE_FIELD,
+          DiscourseArkWiki::REVISION_FIELD,
+        ],
+      )
       grouped = public_revisions(articles.map { |topic| topic.first_post.id }).group_by(&:post_id)
       articles.each do |topic|
         post = topic.first_post
@@ -44,18 +53,35 @@ module DiscourseArkWiki
         .order(created_at: :desc, number: :desc, id: :desc)
     end
 
-    def payload_from(post, revisions)
-      revision = revisions.find { |row| Contributors.body_changed?(row) }
-      return fallback(post) unless revision
+    def payload_from(post, revisions, topic = nil, usernames = nil)
+      revision =
+        revisions.find do |row|
+          !Contributors.skip_user?(row.user) && Contributors.body_changed?(row)
+        end
+      if revision
+        return {
+          updated_at: iso8601(revision.created_at),
+          last_editor_username: public_username(revision.user),
+        }
+      end
 
-      {
-        updated_at: iso8601(revision.created_at),
-        last_editor_username: public_username(revision.user),
-      }
+      fallback(post, topic)
     end
 
-    def fallback(post)
-      { updated_at: iso8601(post.created_at), last_editor_username: nil }
+    # Machine maintenance (cleanup_wiki_footers.rb under `system`) must not
+    # pretend an imported page was edited today, so keep the source timestamp.
+    def fallback(post, topic = nil)
+      { updated_at: iso8601(source_updated_at(topic || post.topic) || post.created_at),
+        last_editor_username: nil }
+    end
+
+    def source_updated_at(topic)
+      value = Contributors.source_metadata(topic)&.dig("updated_utc")
+      return if value.blank?
+
+      Time.iso8601(value.to_s).utc
+    rescue ArgumentError, TypeError
+      nil
     end
 
     def public_username(user)

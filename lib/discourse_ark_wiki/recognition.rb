@@ -34,6 +34,7 @@ module DiscourseArkWiki
       edited: ["百科共筆人", "首次修訂其他人建立的公開百科正文"],
       accepted: ["百科好建議", "首次有公開回覆獲站務採納並寫入百科正文"],
     }.freeze
+    SUMMARY_BATCH_SIZE = 100
 
     def articles
       category = Category.find_by(slug: DiscourseArkWiki.category_slug, read_restricted: false)
@@ -106,16 +107,21 @@ module DiscourseArkWiki
       end
     end
 
-    # UsersController#summary caches JSON for an hour; bust it after wiki grants.
+    # UsersController#summary caches JSON for an hour per viewer, locale and
+    # translation flag. Every signed-in viewer has its own key, so scan the
+    # family instead of guessing viewer ids. Cache#delete_matched does not
+    # exist, hence a non-blocking SCAN over the normalized pattern.
     def expire_user_summary(*users)
       users.flatten.compact.uniq.each do |user|
         next unless user.respond_to?(:id)
-        locales = [I18n.locale, :zh_TW, :en].map(&:to_s).uniq
-        [0, user.id].each do |viewer|
-          locales.each do |locale|
-            [false, true].each do |translate|
-              Discourse.cache.delete(["user_summary", user.id, viewer, locale, translate].join(":"))
-            end
+        pattern = Discourse.cache.normalize_key("user_summary:#{user.id}:*")
+        Discourse.cache.redis.scan_each(match: pattern).each_slice(SUMMARY_BATCH_SIZE) do |keys|
+          next if keys.empty?
+          redis = Discourse.cache.redis
+          if redis.respond_to?(:unlink)
+            redis.unlink(*keys)
+          else
+            redis.del(*keys)
           end
         end
       end
