@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # name: discourse-ark-wiki
-# about: Expose ARK encyclopedia first-post contributor stats and public body-revision meta.
-# version: 0.2.0
+# about: Expose ARK encyclopedia first-post contributor stats, review co-signatures and public body-revision meta.
+# version: 0.3.0
 # authors: UM-ARK
 # url: https://github.com/UM-ARK/discourse-ark-wiki
 
@@ -15,6 +15,7 @@ after_initialize do
   register_topic_custom_field_type(DiscourseArkWiki::LEGACY_FIELD, :string)
   register_topic_custom_field_type(DiscourseArkWiki::SOURCE_FIELD, :string)
   register_topic_custom_field_type(DiscourseArkWiki::REVISION_FIELD, :string)
+  register_topic_custom_field_type(DiscourseArkWiki::ReviewEdits::FIELD, :json)
 
   add_to_serializer(
     :post,
@@ -54,6 +55,13 @@ after_initialize do
 
   on(:post_created) { |post, *_| DiscourseArkWiki::Recognition.record(post, created: true) }
   on(:post_edited) { |post, *_| DiscourseArkWiki::Recognition.record(post, created: false) }
+end
+
+# 待審正文合併到首版，從原生審核歷史取得共同署名。
+after_initialize do
+  on(:reviewable_transitioned_to) do |status, reviewable, **_kwargs|
+    DiscourseArkWiki::ReviewEdits.record_approval(reviewable) if status.to_s == "approved"
+  end
 end
 
 # Rebuild the public category payload after the transaction, including manual links.

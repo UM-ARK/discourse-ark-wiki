@@ -37,12 +37,17 @@ module DiscourseArkWiki
         [
           DiscourseArkWiki::SOURCE_FIELD,
           DiscourseArkWiki::REVISION_FIELD,
+          DiscourseArkWiki::ReviewEdits::FIELD,
         ],
       )
+      usernames = DiscourseArkWiki::ReviewEdits.usernames_for_topics(articles)
       grouped = public_revisions(articles.map { |topic| topic.first_post.id }).group_by(&:post_id)
       articles.each do |topic|
         post = topic.first_post
-        topic.instance_variable_set(IVAR, payload_from(post, grouped.fetch(post.id, [])))
+        topic.instance_variable_set(
+          IVAR,
+          payload_from(post, grouped.fetch(post.id, []), topic, usernames),
+        )
       end
     end
 
@@ -63,6 +68,17 @@ module DiscourseArkWiki
           updated_at: iso8601(revision.created_at),
           last_editor_username: public_username(revision.user),
         }
+      end
+
+      # A later formal revision always wins. Only when there is no public
+      # revision at all does the approval-time reviewer become the last editor.
+      review_editor =
+        DiscourseArkWiki::ReviewEdits.latest_username(
+          topic || post.topic,
+          usernames: usernames,
+        )
+      if review_editor.present?
+        return { updated_at: iso8601(post.created_at), last_editor_username: review_editor }
       end
 
       fallback(post, topic)

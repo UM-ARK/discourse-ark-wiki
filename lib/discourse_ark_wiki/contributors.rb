@@ -65,6 +65,13 @@ module DiscourseArkWiki
         entry[:count] += 1
       end
 
+      # 同一位站務對首版的審核修改只計一次。
+      ReviewEdits.contributors(post).each do |user|
+        entry = counts[user.id]
+        entry[:user] = user
+        entry[:count] += 1
+      end
+
       counts
         .values
         .filter_map { |entry| harbor_row(entry[:user], entry[:count]) }
