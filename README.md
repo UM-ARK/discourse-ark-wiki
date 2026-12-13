@@ -203,3 +203,36 @@ bash install-wiki.sh
 ```
 
 這支腳本只做本機初始設定，不要在正式容器執行。
+
+## 匿名修訂與 App 接入
+
+每次編輯獨立選擇署名方式。只支援已登入且有權編輯的公開百科 Wiki 首帖正文。新建條目、回覆、標題、標籤及分區繼續用原有流程。毋須啟用全站匿名模式。
+
+1. App 沿用 Harbor 的 `User-Api-Key` 和 `User-Api-Client-Id`，寫入需要 `write` 權限。網頁沿用登入工作階段及 CSRF 保護。客戶端不持有代理帳號的憑證。
+2. 只有首帖的 `ark_wiki_can_edit_anonymously` 明確為 `true` 才顯示入口。開啟時重新讀取 `GET /posts/{post_id}.json` 的 `raw`、`version` 及 `updated_at`。把時間原樣傳回 `base_updated_at`，避免覆蓋未增加版本號的短時間內連續編輯。使用首帖 ID，並非話題 ID。
+3. 沿用原有編輯器，每次開啟預設不勾選「匿名編輯」。在可匿名的首帖從開始編輯起便不要廣播編輯狀態。勾選後停用草稿同步，保留可視化編輯和 Markdown 工具。勾選前已送出的私人草稿或上傳仍可能保留在站內。匿名儲存只提交正文，不可先送出署名的話題更新。
+   - 圖片使用 `POST /ark-wiki/posts/{post_id}/anonymous-images.json`，`multipart/form-data` 每次一個 `file`（JPG、PNG 或靜態 WebP）。不要先呼叫普通上傳。伺服器重新編碼、移除中繼資料及原檔名，由代理帳號上傳。若核心查重命中其他帳號的檔案，拒絕使用。圖片本身的文字或人像仍可能暴露身份。
+   - 回應為 `{"short_url":"upload://…png","width":90,"height":60}`。將 `![圖片|90x60](upload://…png)` 插入正文。新圖只供原操作者在同一首帖使用，須於 24 小時內送出修訂。上傳失敗不可自動改用署名上傳。
+4. 呼叫 `POST /ark-wiki/posts/{post_id}/anonymous-revisions.json`，傳送 JSON 頂層欄位。只提交完整 Markdown 正文與讀取時的版本資訊，不能指定編輯者。
+
+```json
+{"raw":"原有正文及本次新增的文字。","version":4,"base_updated_at":"2026-12-13T12:00:00.000Z"}
+```
+
+即時發佈回傳 `{"success":true,"version":5}`。清除本機暫存，重新載入首帖及歷史。加入新圖而操作者不屬於 `skip_review_media_groups` 時，整份修訂回傳 HTTP 202 `{"success":true,"pending_review":true}`，提示待審，不能當作已發佈。站務在 `/review` 批准時會重新檢查權限及原版本；如有衝突不會覆蓋條目。遇到 409 要保留用戶輸入，重新取得最新正文讓用戶合併。權限不足、內容不獲接受或超出限額時顯示錯誤。網絡中斷時先重新讀取版本，切勿自動改用普通編輯或重送。
+
+### 署名與私隱
+
+- `ark_wiki_contributors.harbor` 內的匿名修訂合併為一行，`anonymous: true`、`name: "匿名編輯者"`、`username: null`、`avatar_template: null`，`count` 是修訂次數。舊站的 `legacy` 仍獨立統計。
+- `ark_wiki_meta.last_editor_anonymous` 為真時，顯示「匿名編輯者」，不連結個人頁。原生版本歷史和通知可見的是共用代理帳號 `ark_wiki_anonymous`。公開時間、正文、連結及文風仍有可能令他人猜到身份。
+- 匿名修訂不為原帳號增加公開百科署名、個人摘要、月榜、百科徽章或自動關注。以前的署名、回覆及手動關注保持不變。
+- 站方保留原帳號與修訂的關聯以處理濫用。資料庫及備份須限權存取。正式開放前應訂明查閱權限、記錄查閱行為、保存期限及私隱告知。
+
+### 安裝與維護
+
+- 須同步更新 ARK Wiki 主題元件，供 `/review` 顯示 `ReviewableArkWikiImage` 的圖片和正文。審核記錄的私有 payload 含操作者 ID，序列化只允許正文。升級時檢查 `UploadCreator`、`ReviewableActionBuilder`、`PostValidator#media_review_edit_validator`；只有經批准或原本獲豁免的該份含圖正文略過重複媒體審核，其他原生驗證維持不變。
+
+- 部署外掛時須先執行資料庫遷移。首次成功修訂會建立非站務、TL0 的共用代理帳號，使用隨機密碼及不可投遞的電郵。請保留 `ark_wiki_anonymous`，不要替它改名、升權或開放登入。遇到同名普通帳號時外掛會拒絕使用。若網站限制電郵網域，須先在測試環境確認代理帳號能建立。
+- 私有表 `ark_wiki_anonymous_revisions` 以 `post_revision_id` 對應原生修訂，`operator_user_id` 記錄實際操作者。沒有對外查詢 API。刪除條目不會自動清除這份稽核紀錄。
+- 每日限額按操作者的 `EditRateLimiter` 計算，另有 `ark_wiki_anonymous_revisions_per_minute`，預設每分鐘 5 次。正文仍受代理帳號的原生內容驗證限制，可能比一般署名編輯更嚴格。
+- 升級時須留意 `PostRevisor#revise!` 的交易區塊時機、`post_revision`、`force_new_version`、`guardian`、`expected_raw`、`bypass_rate_limiter`、`Upload.extract_upload_ids` 及一般用戶的 `public_version`。在 harbor-local 以 `docker compose exec -T -u discourse forum bundle exec rails runner --skip-executor - < scripts/tests/wiki_anonymous.rb` 執行本機測試。

@@ -1,0 +1,15 @@
+en:
+  site_settings:
+    ark_wiki_anonymous_revisions_per_minute: "Maximum anonymous encyclopedia revisions one user can submit per minute (0 disables this extra limit)"
+  ark_wiki:
+    errors:
+      anonymous_revision_forbidden: "You are not allowed to anonymously edit this encyclopedia article."
+      anonymous_revision_missing_raw: "A raw article body is required."
+      anonymous_revision_invalid_version: "The post version is invalid."
+      anonymous_revision_stale: "This article was updated by someone else. Reload and try again."
+      anonymous_revision_no_change: "The article body has not changed."
+      anonymous_revision_new_upload: "Remove the new attachments and upload images again after selecting anonymous editing."
+      anonymous_image_invalid: "Unable to upload this image anonymously. Use a JPG, PNG or static WebP within the size limit."
+      anonymous_revision_conflict: "The article changed while saving. Reload and try again."
+      anonymous_revision_proxy_unavailable: "The anonymous editor account is unavailable. Please contact an administrator."
+      anonymous_revision_failed: "The anonymous revision could not be saved. Please try again."

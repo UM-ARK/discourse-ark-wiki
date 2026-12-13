@@ -58,7 +58,7 @@ module DiscourseArkWiki
 
       visible_body_revisions(post).each do |revision|
         user = revision.user
-        next if skip_user?(user)
+        next if !anonymous_editor?(user) && skip_user?(user)
 
         entry = counts[user.id]
         entry[:user] = user
@@ -75,7 +75,7 @@ module DiscourseArkWiki
       counts
         .values
         .filter_map { |entry| harbor_row(entry[:user], entry[:count]) }
-        .sort_by { |row| [-row[:count], row[:username].downcase] }
+        .sort_by { |row| [-row[:count], row[:name].downcase] }
     end
 
     def visible_body_revisions(post)
@@ -97,8 +97,13 @@ module DiscourseArkWiki
       change[0].to_s != change[1].to_s
     end
 
+    def anonymous_editor?(user)
+      user&.username_lower == AnonymousRevisions::PROXY_USERNAME && AnonymousRevisions.proxy_marked?(user)
+    end
+
     def skip_user?(user)
       return true if user.blank?
+      return true if anonymous_editor?(user)
       return true if user.bot? || !User.human_user_id?(user.id)
 
       BOT_USERNAMES.include?(user.username_lower.to_s)
@@ -132,6 +137,10 @@ module DiscourseArkWiki
     end
 
     def harbor_row(user, count)
+      if anonymous_editor?(user)
+        return { name: "匿名編輯者", count: count, anonymous: true, username: nil, avatar_template: nil }
+      end
+
       username = user&.username.to_s
       return if username.blank? || count.to_i <= 0
 

@@ -1,0 +1,15 @@
+zh_TW:
+  site_settings:
+    ark_wiki_anonymous_revisions_per_minute: "同一用戶每分鐘可提交的匿名百科修訂上限（0 表示停用此額外限制）"
+  ark_wiki:
+    errors:
+      anonymous_revision_forbidden: "你沒有權限匿名修改這篇百科條目。"
+      anonymous_revision_missing_raw: "請提供條目正文。"
+      anonymous_revision_invalid_version: "條目版本不正確。"
+      anonymous_revision_stale: "條目已被其他人更新，請重新載入後再試。"
+      anonymous_revision_no_change: "正文沒有變更。"
+      anonymous_revision_new_upload: "請移除新增的附件，並在勾選「匿名編輯」後重新上傳圖片。"
+      anonymous_image_invalid: "無法匿名上傳這張圖片。請使用符合大小限制的 JPG、PNG 或靜態 WebP 圖片。"
+      anonymous_revision_conflict: "儲存時條目剛被其他人修改，請重新載入後再試。"
+      anonymous_revision_proxy_unavailable: "匿名編輯代理帳號目前不可用，請聯絡管理員。"
+      anonymous_revision_failed: "未能儲存匿名修訂，請重試。"

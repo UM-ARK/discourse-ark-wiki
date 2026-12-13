@@ -10,6 +10,7 @@ module ::DiscourseArkWiki
 end
 
 require_relative "lib/discourse_ark_wiki"
+require_relative "lib/discourse_ark_wiki/anonymous_revisions"
 require_relative "lib/discourse_ark_wiki/engine"
 
 after_initialize do
@@ -17,6 +18,7 @@ after_initialize do
   register_topic_custom_field_type(DiscourseArkWiki::SOURCE_FIELD, :string)
   register_topic_custom_field_type(DiscourseArkWiki::REVISION_FIELD, :string)
   register_topic_custom_field_type(DiscourseArkWiki::ReviewEdits::FIELD, :json)
+  User.register_custom_field_type(DiscourseArkWiki::AnonymousRevisions::PROXY_MARKER, :boolean)
 
   add_to_serializer(
     :post,
@@ -29,6 +31,12 @@ after_initialize do
     :ark_wiki_meta,
     include_condition: -> { DiscourseArkWiki::Contributors.encyclopedia_first_post?(object) },
   ) { DiscourseArkWiki::Meta.for_post(object) }
+
+  add_to_serializer(
+    :post,
+    :ark_wiki_can_edit_anonymously,
+    include_condition: -> { DiscourseArkWiki::Contributors.encyclopedia_first_post?(object) },
+  ) { DiscourseArkWiki::AnonymousRevisions.can_edit?(scope, object) }
 
   add_to_serializer(
     :topic_list_item,
@@ -91,7 +99,13 @@ after_initialize do
   end
 end
 
+# 百科 API：管理員分區設定與登入使用者的匿名正文修訂。
 after_initialize do
+  require_relative "app/models/discourse_ark_wiki/anonymous_revision"
+  require_relative "app/models/reviewable_ark_wiki_image"
+  register_reviewable_type ::ReviewableArkWikiImage
+  ::PostValidator.prepend(DiscourseArkWiki::AnonymousRevisions::MediaReview)
   require_relative "app/controllers/discourse_ark_wiki/sections_controller"
+  require_relative "app/controllers/discourse_ark_wiki/anonymous_revisions_controller"
   Discourse::Application.routes.append { mount DiscourseArkWiki::Engine, at: "/ark-wiki" }
 end

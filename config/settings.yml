@@ -11,3 +11,8 @@ plugins:
   ark_wiki_monthly_time_zone:
     default: "Asia/Macau"
     type: string
+  ark_wiki_anonymous_revisions_per_minute:
+    default: 5
+    type: integer
+    min: 0
+    max: 100

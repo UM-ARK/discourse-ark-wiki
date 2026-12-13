@@ -61,12 +61,14 @@ module DiscourseArkWiki
     def payload_from(post, revisions, topic = nil, usernames = nil)
       revision =
         revisions.find do |row|
-          !Contributors.skip_user?(row.user) && Contributors.body_changed?(row)
+          (Contributors.anonymous_editor?(row.user) || !Contributors.skip_user?(row.user)) &&
+            Contributors.body_changed?(row)
         end
       if revision
         return {
           updated_at: iso8601(revision.created_at),
           last_editor_username: public_username(revision.user),
+          last_editor_anonymous: Contributors.anonymous_editor?(revision.user),
         }
       end
 
@@ -101,6 +103,7 @@ module DiscourseArkWiki
     end
 
     def public_username(user)
+      return user.username if Contributors.anonymous_editor?(user)
       return if Contributors.skip_user?(user)
 
       user.username.presence
