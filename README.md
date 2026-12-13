@@ -2,7 +2,7 @@
 
 Harbor 百科用的 Discourse **外掛（Plugin）**，可獨立於 `discourse-ark-maps` 及 `ark-wiki-theme` 使用。
 
-外掛只讀取公開分類的資料，提供百科首帖的作者統計、正文修訂摘要及協作權限；不處理文章渲染或版面，呈現交給主題元件。
+外掛讀取公開分類的資料，提供百科首帖的作者統計、正文修訂摘要及協作權限；審核批准時另寫入一個主題自訂欄位作為站務共同署名。外掛不處理文章渲染或版面，呈現交給主題元件。
 
 ```text
 Documents/GitHub/
@@ -14,6 +14,7 @@ Documents/GitHub/
 ## 功能
 
 - **首帖貢獻者**：遷移來源的署名（`legacy`）與 Harbor 站內正文修訂次數（`harbor`）分開統計，不跨站合併身份。
+- **審核共同署名**：新條目在 `/review` 由站務修改正文並批准時，審核者列入首帖 `harbor` 共同署名；純批准或只改標題、分類、標籤不計，也不建立 `PostRevision`。
 - **採納紀錄**：站務在修訂原因寫 `採納 #12` 時，公開回覆的作者列入 `accepted`，並可獲徽章。
 - **正文摘要**：文章與主題列表附上最後更新時間、最後編輯者。
 - **個人摘要**：`/u/{username}/summary.json` 列出該用戶參與的百科條目。
@@ -21,7 +22,7 @@ Documents/GitHub/
 - **協作與權限**：百科首帖可用 wiki 模式共筆；非站務不能刪他人的百科主題或回覆。
 - **徽章**：外掛載入時建立「百科開拓者」、「百科共筆人」、「百科好建議」。
 
-只計算可見的公開正文修訂。隱藏（`hidden`）、未列出（`unlisted`）、系統與機器人帳號一律略過；在個人摘要與目錄月結中，關閉個人檔案（`hide_profile`）的用戶不會出現。
+只計算可見的公開正文修訂與審核共同署名。隱藏（`hidden`）、未列出（`unlisted`）、系統與機器人帳號一律略過；在個人摘要與目錄月結中，關閉個人檔案（`hide_profile`）的用戶不會出現。
 
 ## 協作權限與審核規範
 
@@ -51,9 +52,17 @@ Discourse 預設新用戶為 TL0，需達到閱讀條件才會自動升上 TL1�
 
 **站務審核投稿與共同署名**（三類原則）：
 
-1. 僅微調排版、錯字、分類或標籤：可於 `/review` 直接調整後批准，不另列審核員署名。
-2. 需實質改寫或補充正文：切勿在 `/review` 直接改正文。Discourse 原生的 `ReviewableQueuedPost` 批准時會以原投稿人身分建立 v1，且不產生 `PostRevision`。應先按原稿批准發布（v1 歸原投稿人），再由站務對首帖提交 v2 修訂，保留公開 diff，並自動於 `ark_wiki_contributors.harbor` 共同署名。
+1. 僅調整標題、分類或標籤（不改正文）：可於 `/review` 直接調整後批准，不另列審核員署名；純批准亦同。
+2. 需改動正文（包括實質改寫、補充，以及排版或錯字修正）：最理想是先按原稿批准發布（v1 歸原投稿人），再由站務對首帖提交 v2 修訂，保留公開 diff，並自動於 `ark_wiki_contributors.harbor` 共同署名。若確實在 `/review` 直接修改正文，外掛會在批准時把該審核者記入同一份 `harbor` 署名；此情況 Discourse 不會產生 `PostRevision`，外掛亦不會為了署名而偽造版本或保存草稿。
 3. 內容錯誤過多、與現有條目重複，或涉隱私／版權爭議：直接拒絕並附理由，引導對方修改重投，或於既有條目回覆補充。
+
+### 審核共同署名與補錄
+
+Discourse 的 `ReviewableQueuedPost` 批准時，會以原投稿人身分建立首帖 v1；站務在 `/review` 改過的正文只留在審核紀錄，不會變成 `PostRevision`。外掛據此補一份共同署名：
+
+- 在原生 `reviewable_transitioned_to` 批准事件內，比較 `ReviewableHistory.edited` 的 `payload` 前後兩份 `raw`。升級時須檢查這兩處相依。完全還原原稿、缺少差異紀錄或純批准均不署名。
+- 主題自訂欄位 `ark_wiki_review_editors` 只保存按最後修改次序排列的站務帳號 ID。同一人對首版計一次。後續公開正文修訂另計，亦優先用於最後編輯者。審核署名不會自動頒章或加入月榜。
+- 舊條目可用 `DiscourseArkWiki::ReviewEdits.backfill!(topic_id)` 依原生歷史補錄。只處理已批准的百科首帖，沒有證據時不寫入。補錄時只計仍具有站務身分的帳號。
 
 ## 站點設定
 
@@ -73,11 +82,11 @@ Admin → Settings → Plugins。預設值與 `harbor-local` 的種子資料完�
 | 欄位 | 位置 | 內容 |
 | --- | --- | --- |
 | `ark_wiki_contributors` | 首帖 `post` | `legacy`、`creator`、`accepted`、`harbor`、`revision_id`、`source`、`page_id`、`aliases` |
-| `ark_wiki_meta` | 首帖 `post`、`topic_list_item` | `updated_at`、`last_editor_username` |
+| `ark_wiki_meta` | 首帖 `post`、`topic_list_item` | `updated_at`、`last_editor_username`（優先取較新的正式 `PostRevision`，沒有才回退審核共同署名） |
 | `ark_wiki_articles` | `user_summary` | `title`、`url`、`created` |
 | `ark_wiki_monthly` | 目錄首帖 `post` | `username`、`articles` |
 
-`legacy` 與 `harbor` 每列為 `name`、`count`、`anonymous`、`avatar_template`；只有 Harbor 帳號有 `username`。匿名列只給合計，不能據此推算人數。`source` 保留原站版本、歷史連結與授權。沒有外掛欄位時，前端應隱藏卡片，勿按名稱推測身份。
+`legacy` 與 `harbor` 每列為 `name`、`count`、`anonymous`、`avatar_template`；只有 Harbor 帳號有 `username`。匿名列只給合計，不能據此推算人數。`harbor` 同時包含公開正文修訂與審核共同署名；兩者都是站內可見的正文貢獻，但後者沒有對應的 `PostRevision`。`source` 保留原站版本、歷史連結與授權。沒有外掛欄位時，前端應隱藏卡片，勿按名稱推測身份。
 
 ## 正式站安裝
 
