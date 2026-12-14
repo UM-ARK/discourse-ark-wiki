@@ -236,3 +236,13 @@ bash install-wiki.sh
 - 私有表 `ark_wiki_anonymous_revisions` 以 `post_revision_id` 對應原生修訂，`operator_user_id` 記錄實際操作者。沒有對外查詢 API。刪除條目不會自動清除這份稽核紀錄。
 - 每日限額按操作者的 `EditRateLimiter` 計算，另有 `ark_wiki_anonymous_revisions_per_minute`，預設每分鐘 5 次。正文仍受代理帳號的原生內容驗證限制，可能比一般署名編輯更嚴格。
 - 升級時須留意 `PostRevisor#revise!` 的交易區塊時機、`post_revision`、`force_new_version`、`guardian`、`expected_raw`、`bypass_rate_limiter`、`Upload.extract_upload_ids` 及一般用戶的 `public_version`。在 harbor-local 以 `docker compose exec -T -u discourse forum bundle exec rails runner --skip-executor - < scripts/tests/wiki_anonymous.rb` 執行本機測試。
+
+## 匿名功能上線前
+
+- 新建代理帳號預設隱藏個人頁與在線狀態，關閉一般私信。既有代理需由管理員另行設定。公開修訂歷史仍可顯示共用代理名稱，請勿將代理交給真人使用。
+- 匿名圖片上傳另受 `ark_wiki_anonymous_images_per_minute` 限制，每人每分鐘預設 5 次，無效圖片也可能計數。保留核心上傳限額及孤立檔案清理。核對 `skip_review_media_groups`，僅授予可信群組免審權。
+- 稽核表、待審圖片的 payload 及備份含操作者識別資料。部署前須告知用戶可追溯範圍，限定獲授權的稽核人員查閱並記錄原因與時間，訂明保存期限、刪文及帳號刪除後的處理方式。外掛不會自動執行清除政策。
+
+## 授權
+
+本倉庫的原創程式碼採用 [MIT](LICENSE)。第三方素材、商標、資料及內容沿用各自的授權條款。

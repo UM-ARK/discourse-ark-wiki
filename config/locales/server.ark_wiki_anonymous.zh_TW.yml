@@ -1,5 +1,6 @@
 zh_TW:
   site_settings:
+    ark_wiki_anonymous_images_per_minute: "每位用戶每分鐘可嘗試上傳的匿名圖片數量，與修訂次數分開計算（0 表示停用額外限制）"
     ark_wiki_anonymous_revisions_per_minute: "同一用戶每分鐘可提交的匿名百科修訂上限（0 表示停用此額外限制）"
   ark_wiki:
     errors:

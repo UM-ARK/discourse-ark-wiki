@@ -120,6 +120,7 @@ module DiscourseArkWiki
               )
             created.custom_fields[PROXY_MARKER] = true
             created.save_custom_fields(true)
+            created.user_option.update!(hide_profile: true, hide_presence: true, allow_private_messages: false)
             created
           end
         rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
@@ -240,6 +241,10 @@ module DiscourseArkWiki
       raise invalid unless file.size.between?(1, SiteSetting.max_image_size_kb.kilobytes)
 
       ::RateLimiter.new(operator, "uploads-per-minute", SiteSetting.max_uploads_per_minute, 1.minute).performed!
+      limit = SiteSetting.ark_wiki_anonymous_images_per_minute
+      if limit.positive?
+        ::RateLimiter.new(operator, "ark_wiki_anonymous_image", limit, 1.minute.to_i).performed!
+      end
       header = file.read(12)
       image, ext =
         if header.start_with?("\xFF\xD8\xFF".b)

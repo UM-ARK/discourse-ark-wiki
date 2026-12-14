@@ -1,5 +1,6 @@
 en:
   site_settings:
+    ark_wiki_anonymous_images_per_minute: "Anonymous image upload attempts per user per minute, separate from revisions (0 disables this extra limit)."
     ark_wiki_anonymous_revisions_per_minute: "Maximum anonymous encyclopedia revisions one user can submit per minute (0 disables this extra limit)"
   ark_wiki:
     errors:
